@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="LoIA: un mini-MOBA 2D en Unity en el que dos inteligencias artificiales aprenden a jugar desde cero con aprendizaje por refuerzo.">
+<meta property="og:title" content="LoIA">
+<meta property="og:description" content="Dos inteligencias artificiales aprenden a jugar a un mini-MOBA desde cero. ¿Acaban jugando igual?">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://barreche02.github.io/LoIA/img/arena.png">
+<style>body { margin: 0; }</style>
+<title>LoIA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: una sola columna de lectura (~68ch) con figuras más anchas; el plano de la arena abre la página como lo haría un mapa de juego. */
+:root {
+  --bg: #f2f4f7;
+  --surface: #ffffff;
+  --ink: #141920;
+  --muted: #586273;
+  --line: #d5dbe4;
+  --blue: #2f74d8;
+  --red: #d9473b;
+  --wall: #8b93a3;
+  --floor: #e3e8ef;
+  --good: #23864f;
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1217; --surface: #161b22; --ink: #e6eaf0; --muted: #9aa5b5; --line: #2a323d;
+    --blue: #5b9cf5; --red: #f06c5f; --wall: #6d7686; --floor: #1c232c; --good: #4cc27f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1217; --surface: #161b22; --ink: #e6eaf0; --muted: #9aa5b5; --line: #2a323d;
+  --blue: #5b9cf5; --red: #f06c5f; --wall: #6d7686; --floor: #1c232c; --good: #4cc27f;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2.5rem 4rem;
+}
+main { max-width: 60rem; margin: 0 auto; display: grid; gap: 4.5rem; }
+section { display: grid; gap: 1.25rem; min-width: 0; }
+.prose { max-width: 68ch; display: grid; gap: 1rem; }
+p { margin: 0; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.15; }
+h1 { font-size: clamp(3rem, 9vw, 5.5rem); font-weight: 700; letter-spacing: 0.01em; }
+h2 { font-size: clamp(1.6rem, 3.6vw, 2.2rem); font-weight: 600; }
+h3 { font-size: 1.2rem; font-weight: 600; }
+.eyebrow {
+  font-family: var(--font-mono); font-size: 0.78rem; text-transform: uppercase;
+  letter-spacing: 0.12em; color: var(--muted);
+}
+.lede { font-size: 1.25rem; line-height: 1.55; max-width: 60ch; }
+code, .mono { font-family: var(--font-mono); font-size: 0.9em; }
+code { background: var(--floor); padding: 0.08em 0.35em; border-radius: 4px; }
+a { color: var(--blue); }
+strong { font-weight: 600; }
+.muted { color: var(--muted); }
+.blue { color: var(--blue); } .red { color: var(--red); }
+
+/* Cabecera */
+.hero { display: grid; gap: 1.5rem; }
+.byline { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem 1.5rem; align-items: baseline; }
+.author { font-size: 0.95rem; color: var(--muted); }
+.author a { color: var(--ink); text-underline-offset: 3px; }
+.hero-title { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+.status {
+  font-family: var(--font-mono); font-size: 0.8rem; color: var(--good);
+  border: 1px solid var(--good); padding: 0.2rem 0.6rem; border-radius: 999px; white-space: nowrap;
+}
+figure { margin: 0; display: grid; gap: 0.6rem; min-width: 0; }
+figcaption { font-size: 0.9rem; color: var(--muted); max-width: 68ch; }
+.figure-scroll { overflow-x: auto; }
+.arena svg { width: 100%; height: auto; display: block; min-width: 520px; }
+.svg-text { font-family: var(--font-mono); font-size: 9px; }
+
+.facts {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px;
+  background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+}
+.fact { background: var(--surface); padding: 1rem 1.1rem; display: grid; gap: 0.15rem; }
+.fact b { font-family: var(--font-display); font-size: 1.7rem; font-variant-numeric: tabular-nums; font-weight: 600; }
+.fact span { font-size: 0.88rem; color: var(--muted); }
+@media (max-width: 720px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Bucle Unity ↔ Python */
+.loop svg { width: 100%; height: auto; display: block; min-width: 560px; }
+
+/* Vector de observación */
+.obs { display: grid; gap: 0.9rem; }
+.obs-groups { display: flex; flex-wrap: wrap; gap: 0.9rem 1.2rem; }
+.obs-group { display: grid; gap: 0.35rem; min-width: 0; }
+.obs-cells { display: flex; flex-wrap: wrap; gap: 3px; }
+.obs-cells i { width: 14px; height: 22px; border-radius: 2px; background: var(--c); display: block; }
+.obs-group span { font-size: 0.82rem; color: var(--muted); }
+.obs-group b { font-family: var(--font-mono); font-weight: 500; color: var(--ink); }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+@media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.2rem 1.3rem; display: grid; gap: 0.7rem; min-width: 0; }
+.panel ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.35rem; }
+
+/* Tablas */
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+th, td { text-align: left; padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-mono); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 500; }
+tr:last-child td { border-bottom: 0; }
+td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pos { color: var(--good); } .neg { color: var(--red); }
+
+/* Fases */
+.phases { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.8rem; counter-reset: phase; }
+.phases li { counter-increment: phase; border-top: 3px solid var(--line); padding-top: 0.8rem; display: grid; gap: 0.35rem; align-content: start; }
+.phases li::before { content: "Fase " counter(phase); font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.phases li.now { border-top-color: var(--blue); }
+.phases li.now::before { content: "Fase " counter(phase); color: var(--blue); }
+.phases li.now:last-of-type::before, .phases li.now + li.now::before { content: "Fase " counter(phase) " · en curso"; }
+.phases p { font-size: 0.95rem; color: var(--muted); }
+@media (max-width: 760px) { .phases { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 440px) { .phases { grid-template-columns: 1fr; } }
+
+/* Gráfica del fallo */
+.chart svg { width: 100%; height: auto; display: block; min-width: 520px; }
+
+/* Pila */
+.stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 2rem; margin: 0; }
+.stack div { display: grid; grid-template-columns: 11rem 1fr; gap: 0.8rem; padding: 0.55rem 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.stack dt { font-weight: 600; }
+.stack dd { margin: 0; color: var(--muted); font-size: 0.95rem; }
+@media (max-width: 760px) { .stack { grid-template-columns: 1fr; } .stack div { grid-template-columns: 9rem 1fr; } }
+
+.progress { display: grid; gap: 0.5rem; }
+.bar { height: 10px; background: var(--floor); border-radius: 999px; overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 50%; background: var(--blue); }
+
+footer { color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--line); padding-top: 1.2rem; }
+</style>
+</head>
+<body>
+
+<main>
+
+<header class="hero">
+  <div class="byline">
+    <span class="eyebrow">Aprendizaje por refuerzo · Unity · C# · Python</span>
+    <span class="author">Roberto Barreche · <a href="https://github.com/barreche02">github.com/barreche02</a></span>
+  </div>
+  <div class="hero-title">
+    <h1>LoIA</h1>
+    <span class="status">en desarrollo · fase 1 superada por A y B</span>
+  </div>
+  <p class="lede">Un mini-MOBA 2D en el que dos inteligencias artificiales aprenden a jugar desde cero, sin que nadie les diga cómo, y un experimento para responder una pregunta: <strong>si las entrenas por separado, ¿acaban jugando igual?</strong></p>
+
+  <figure class="arena">
+    <div class="figure-scroll">
+    <svg viewBox="0 0 440 250" role="img" aria-labelledby="arena-title">
+      <title id="arena-title">Plano de la arena: 40 por 20 unidades, un nexo en cada extremo, cuatro obstáculos simétricos y dos Arqueros</title>
+      <rect x="20" y="20" width="400" height="200" style="fill: var(--floor); stroke: var(--wall)" stroke-width="2"/>
+      <line x1="220" y1="20" x2="220" y2="220" style="stroke: var(--line)" stroke-dasharray="3 4"/>
+      <!-- Obstáculos (2 × 3 u), simétricos por giro de 180° -->
+      <rect x="130" y="45" width="20" height="30" style="fill: var(--wall)"/>
+      <rect x="290" y="165" width="20" height="30" style="fill: var(--wall)"/>
+      <rect x="180" y="130" width="20" height="30" style="fill: var(--wall)"/>
+      <rect x="240" y="80" width="20" height="30" style="fill: var(--wall)"/>
+      <!-- Nexos (2 × 2 u, 600 de vida) -->
+      <rect x="40" y="110" width="20" height="20" style="fill: var(--blue)"/>
+      <rect x="380" y="110" width="20" height="20" style="fill: var(--red)"/>
+      <!-- Alcance del ataque básico del Arquero (7 u) -->
+      <circle cx="150" cy="135" r="70" style="fill: none; stroke: var(--blue)" stroke-dasharray="4 4" opacity="0.7"/>
+      <!-- Disparo con el tiro adelantado -->
+      <line x1="150" y1="135" x2="272" y2="118" style="stroke: var(--blue)" stroke-width="1.5" stroke-dasharray="2 3"/>
+      <circle cx="272" cy="118" r="4" style="fill: none; stroke: var(--ink)" stroke-width="1"/>
+      <circle cx="150" cy="135" r="5" style="fill: var(--blue)"/>
+      <circle cx="285" cy="105" r="5" style="fill: var(--red)"/>
+      <path d="M285 105 l-9 9" style="stroke: var(--red)" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <defs>
+        <marker id="arrow" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto">
+          <path d="M0 0 L6 3 L0 6 z" style="fill: var(--red)"/>
+        </marker>
+      </defs>
+      <!-- Rótulos -->
+      <text class="svg-text" x="50" y="104" text-anchor="middle" style="fill: var(--ink)">NEXO</text>
+      <text class="svg-text" x="390" y="104" text-anchor="middle" style="fill: var(--ink)">NEXO</text>
+      <text class="svg-text" x="150" y="196" text-anchor="middle" style="fill: var(--blue)">alcance 7 u</text>
+      <text class="svg-text" x="236" y="143" style="fill: var(--ink)">punto de apuntado</text>
+      <text class="svg-text" x="20" y="238" style="fill: var(--muted)">0</text>
+      <text class="svg-text" x="220" y="238" text-anchor="middle" style="fill: var(--muted)">20 u</text>
+      <text class="svg-text" x="420" y="238" text-anchor="end" style="fill: var(--muted)">40 u</text>
+      <line x1="20" y1="228" x2="420" y2="228" style="stroke: var(--muted)" stroke-width="0.8"/>
+      <line x1="20" y1="225" x2="20" y2="231" style="stroke: var(--muted)" stroke-width="0.8"/>
+      <line x1="220" y1="225" x2="220" y2="231" style="stroke: var(--muted)" stroke-width="0.8"/>
+      <line x1="420" y1="225" x2="420" y2="231" style="stroke: var(--muted)" stroke-width="0.8"/>
+    </svg>
+    </div>
+    <figcaption>La arena a escala: 40 × 20 unidades, un nexo de 600 de vida en cada extremo y cuatro obstáculos colocados con simetría de giro de 180°, para que ningún lado tenga ventaja. El Arquero azul adelanta su Disparo hacia donde estará el rival, no hacia donde está.</figcaption>
+  </figure>
+
+  <div class="facts" aria-label="El proyecto en cifras">
+    <div class="fact"><b>~9 600</b><span>líneas de C#</span></div>
+    <div class="fact"><b>225</b><span>tests automáticos</span></div>
+    <div class="fact"><b>54</b><span>valores que ve la IA en cada decisión</span></div>
+    <div class="fact"><b>16</b><span>partidas simultáneas por proceso de entrenamiento</span></div>
+  </div>
+</header>
+
+<section>
+  <div class="eyebrow">El experimento</div>
+  <h2>Dos IAs, la misma pregunta</h2>
+  <div class="prose">
+    <p>El juego es un 1 contra 1 al estilo de League of Legends: cada equipo tiene un héroe y un nexo, y gana quien destruye el nexo rival antes de 3 minutos. Hay tres héroes (Guerrero, Arquero y Mago) con tres habilidades cada uno, equilibrados para que todos hagan entre 18 y 20 de daño por segundo.</p>
+    <p>Dos modelos independientes, <span class="blue">A</span> y <span class="red">B</span>, aprenden a jugar sobre todo contra versiones anteriores de sí mismos. En una pequeña parte de las partidas (en torno al 10–15 %) se enfrentan a una copia congelada del otro, para aprender a contrarrestarlo sin copiarlo. Una ejecución de control en la que nunca se ven dice cuánto se han influido.</p>
+    <p>Al final se comparan sus estilos con métricas: a qué distancia pelean, cuánto aciertan cada habilidad, si atacan antes al héroe o al nexo, cuánto adelantan los tiros. Si los dos llegan a la misma forma de jugar en varias repeticiones, es que el juego tiene una estrategia dominante; si no, que hay varias formas de ganar.</p>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">Arquitectura</div>
+  <h2>Cómo aprende una IA</h2>
+  <div class="prose">
+    <p>Nadie programa cómo debe jugar. La IA es una red neuronal que recibe una descripción numérica de la partida y devuelve una acción. Al principio actúa al azar; tras cada tanda de partidas, el algoritmo <strong>PPO</strong> (Proximal Policy Optimization) ajusta la red para que repita más lo que le dio premio y menos lo que le dio castigo. Es aprendizaje por refuerzo: aprender por prueba y error.</p>
+    <p>El juego corre en <strong>Unity</strong> y el entrenamiento en <strong>Python</strong> con PyTorch. <strong>Unity ML-Agents</strong> los conecta por la red local: en cada decisión, Unity envía lo que ve cada héroe y Python devuelve lo que debe hacer.</p>
+  </div>
+  <figure class="loop">
+    <div class="figure-scroll">
+    <svg viewBox="0 0 640 230" role="img" aria-labelledby="loop-title">
+      <title id="loop-title">Bucle de entrenamiento entre Unity y Python</title>
+      <defs>
+        <marker id="head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L8 4 L0 8 z" style="fill: var(--muted)"/>
+        </marker>
+      </defs>
+      <rect x="10" y="20" width="230" height="170" rx="10" style="fill: var(--surface); stroke: var(--line)"/>
+      <text x="26" y="46" style="fill: var(--ink); font-family: var(--font-display); font-size: 15px; font-weight: 600">Unity · el juego (C#)</text>
+      <text class="svg-text" x="26" y="72" style="fill: var(--muted); font-size: 11px">16 arenas en paralelo</text>
+      <text class="svg-text" x="26" y="92" style="fill: var(--muted); font-size: 11px">reglas, físicas, héroes</text>
+      <text class="svg-text" x="26" y="112" style="fill: var(--muted); font-size: 11px">observaciones (54 valores)</text>
+      <text class="svg-text" x="26" y="132" style="fill: var(--muted); font-size: 11px">recompensas y topes</text>
+      <text class="svg-text" x="26" y="152" style="fill: var(--muted); font-size: 11px">métricas → CSV</text>
+      <text class="svg-text" x="26" y="172" style="fill: var(--muted); font-size: 11px">decide cada 0,1 s</text>
+
+      <rect x="400" y="20" width="230" height="170" rx="10" style="fill: var(--surface); stroke: var(--line)"/>
+      <text x="416" y="46" style="fill: var(--ink); font-family: var(--font-display); font-size: 15px; font-weight: 600">Python · el entrenador</text>
+      <text class="svg-text" x="416" y="72" style="fill: var(--muted); font-size: 11px">mlagents + PyTorch</text>
+      <text class="svg-text" x="416" y="92" style="fill: var(--muted); font-size: 11px">red de 2 × 256 neuronas</text>
+      <text class="svg-text" x="416" y="112" style="fill: var(--muted); font-size: 11px">PPO: actualiza cada 20 480 pasos</text>
+      <text class="svg-text" x="416" y="132" style="fill: var(--muted); font-size: 11px">checkpoints .onnx</text>
+      <text class="svg-text" x="416" y="152" style="fill: var(--muted); font-size: 11px">gráficas en TensorBoard</text>
+
+      <line x1="245" y1="80" x2="394" y2="80" style="stroke: var(--muted)" stroke-width="1.5" marker-end="url(#head)"/>
+      <text class="svg-text" x="320" y="70" text-anchor="middle" style="fill: var(--ink); font-size: 11px">observaciones + premios</text>
+      <line x1="394" y1="128" x2="245" y2="128" style="stroke: var(--muted)" stroke-width="1.5" marker-end="url(#head)"/>
+      <text class="svg-text" x="320" y="148" text-anchor="middle" style="fill: var(--ink); font-size: 11px">acciones</text>
+      <text class="svg-text" x="320" y="215" text-anchor="middle" style="fill: var(--muted); font-size: 11px">el modelo entrenado (.onnx) vuelve a Unity y juega sin Python</text>
+    </svg>
+    </div>
+    <figcaption>Cada "paso" es una decisión de un héroe. Con 16 arenas a la vez y el tiempo del juego acelerado ×20, el entrenamiento procesa unos 1 600 pasos por segundo en un portátil sin usar la GPU.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <div class="eyebrow">Entrada y salida de la red</div>
+  <h2>Qué ve y qué hace la IA</h2>
+  <div class="prose">
+    <p>La IA no ve la pantalla: recibe 54 números en cada decisión, todos llevados a un rango entre −1 y 1, porque a una red le cuesta aprender con números grandes y desiguales. Las posiciones van relativas al propio héroe, y el orden y el tamaño del vector son fijos: un test comprueba que siempre se envían exactamente 54.</p>
+  </div>
+  <figure class="obs">
+    <div class="obs-groups" aria-label="Los 54 valores de la observación, por grupos">
+      <div class="obs-group" style="--c: var(--blue)">
+        <div class="obs-cells"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <span><b>15</b> el propio héroe: posición, velocidad, vida, cooldowns, qué héroe es, estados</span>
+      </div>
+      <div class="obs-group" style="--c: var(--red)">
+        <div class="obs-cells"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <span><b>15</b> el rival: lo mismo, con su posición relativa</span>
+      </div>
+      <div class="obs-group" style="--c: var(--ink)">
+        <div class="obs-cells"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <span><b>6</b> los dos nexos: dónde están y su vida</span>
+      </div>
+      <div class="obs-group" style="--c: var(--wall)">
+        <div class="obs-cells"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <span><b>12</b> los 3 proyectiles rivales más cercanos</span>
+      </div>
+      <div class="obs-group" style="--c: var(--good)">
+        <div class="obs-cells"><i></i><i></i><i></i><i></i><i></i></div>
+        <span><b>5</b> zona de aviso de la explosión del Mago</span>
+      </div>
+      <div class="obs-group" style="--c: var(--muted)">
+        <div class="obs-cells"><i></i></div>
+        <span><b>1</b> tiempo restante</span>
+      </div>
+    </div>
+  </figure>
+  <div class="two">
+    <div class="panel">
+      <h3>Seis salidas</h3>
+      <ul>
+        <li><strong>Movimiento</strong> en x e y, continuo entre −1 y 1.</li>
+        <li><strong>Acción:</strong> nada, ataque básico o una de las tres habilidades.</li>
+        <li><strong>Objetivo</strong> del ataque básico: el héroe o el nexo rival. Es la decisión clave del MOBA: pelear o presionar la base.</li>
+        <li><strong>Corrección de apuntado</strong> en x e y: cuánto adelantar el tiro respecto a la posición actual del rival, hasta 3 unidades.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3>Tres atajos para aprender antes</h3>
+      <ul>
+        <li><strong>Enmascarado de acciones:</strong> antes de decidir se le prohíbe lo imposible (habilidades en cooldown, atacar sin nada a tiro).</li>
+        <li><strong>Vista rotada:</strong> el mapa es simétrico, así que al que empieza a la derecha se le gira 180° todo lo que ve y hace. Para la IA, los dos lados son el mismo.</li>
+        <li><strong>Currículo:</strong> aprende primero contra un nexo sin defensa, luego contra un bot de reglas fijas y solo después contra otras IAs.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">Diseño de recompensas</div>
+  <h2>Cómo se le premia</h2>
+  <div class="prose">
+    <p>El premio principal es ganar o perder. Los demás son pistas pequeñas y con tope, para guiarla sin que se distraiga de la meta real: con muertes cada pocos segundos, sin topes matar acabaría valiendo más que ganar.</p>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Evento</th><th>Recompensa</th><th>Tope por partida</th></tr></thead>
+      <tbody>
+        <tr><td>Ganar / perder</td><td class="num"><span class="pos">+1</span> / <span class="neg">−1</span></td><td class="num">—</td></tr>
+        <tr><td>Daño al nexo rival / al propio</td><td class="num"><span class="pos">+0,5</span> / <span class="neg">−0,5</span> por su vida entera</td><td class="num">la vida del nexo</td></tr>
+        <tr><td>Matar al rival y dañarlo</td><td class="num"><span class="pos">+0,1</span> y <span class="pos">+0,05</span></td><td class="num">+0,3 entre los dos</td></tr>
+        <tr><td>Morir y recibir daño</td><td class="num"><span class="neg">−0,1</span> y <span class="neg">−0,05</span></td><td class="num">−0,3 entre los dos</td></tr>
+        <tr><td>Paso del tiempo</td><td class="num"><span class="neg">−0,2</span> repartido en la partida</td><td class="num">−0,2</td></tr>
+        <tr><td>Acercarse al nexo rival (fases 1 y 2)</td><td class="num"><span class="pos">+0,05</span> por recorrer el camino</td><td class="num">±0,05</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="prose">
+    <p>Con estos topes se puede demostrar que <strong>cualquier victoria vale más que cualquier derrota</strong>: la peor victoria posible suma 0 y la mejor derrota, menos de −0,2. Las dos cuentas están escritas como tests. El premio por acercarse solo depende de cuánto avanza, así que ir y volver se anula y no se puede explotar.</p>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">Plan de entrenamiento</div>
+  <h2>De un nexo sin defensa a tres héroes</h2>
+  <ol class="phases">
+    <li class="now"><h3>Nexo sin defensa</h3><p>Aprende a moverse, encontrar el nexo rival y atacarlo. Superada por A y B.</p></li>
+    <li class="now"><h3>Bot de reglas fijas</h3><p>Aprende a pelear, esquivar y usar habilidades contra un rival que no cambia.</p></li>
+    <li><h3>Self-play</h3><p>A y B juegan contra sus versiones anteriores y, a veces, contra la copia congelada del otro.</p></li>
+    <li><h3>Tres héroes</h3><p>Rotación de enfrentamientos idéntica para A y B, y revisión del equilibrio con datos.</p></li>
+  </ol>
+  <div class="prose">
+    <p>Desde la fase 3 el porcentaje de victorias deja de servir (contra uno mismo siempre ronda el 50 %), así que el progreso se mide contra el bot fijo y contra el propio modelo de hace un millón de pasos.</p>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">Primeros resultados</div>
+  <h2>Fase 1: de no saber moverse a ir directa al nexo</h2>
+  <div class="prose">
+    <p>El modelo A entrenó 2,2 millones de pasos (1 931 partidas, 22 minutos en un portátil). La gráfica muestra cuánto dura una partida, que en esta fase mide lo bien que juega: cuanto antes destruye el nexo rival, mejor.</p>
+  </div>
+  <figure class="chart">
+    <div class="figure-scroll">
+    <svg viewBox="0 0 560 230" role="img" aria-labelledby="phase1-title">
+      <title id="phase1-title">Duración media de la partida según avanza el entrenamiento: 180 segundos hasta 0,7 millones de pasos, cae a unos 83 segundos a partir de 1,3 millones; el mínimo teórico es 71 segundos</title>
+      <!-- Escala: y = 180 − 0,833·segundos (0 s en 180, 180 s en 30); x = 60 + 209·millones de pasos -->
+      <line x1="60" y1="180" x2="520" y2="180" style="stroke: var(--muted)"/>
+      <line x1="60" y1="130" x2="520" y2="130" style="stroke: var(--line)" stroke-dasharray="3 4"/>
+      <line x1="60" y1="80" x2="520" y2="80" style="stroke: var(--line)" stroke-dasharray="3 4"/>
+      <line x1="60" y1="30" x2="520" y2="30" style="stroke: var(--line)" stroke-dasharray="3 4"/>
+      <text class="svg-text" x="52" y="183" text-anchor="end" style="fill: var(--muted); font-size: 10px">0 s</text>
+      <text class="svg-text" x="52" y="133" text-anchor="end" style="fill: var(--muted); font-size: 10px">60 s</text>
+      <text class="svg-text" x="52" y="83" text-anchor="end" style="fill: var(--muted); font-size: 10px">120 s</text>
+      <text class="svg-text" x="52" y="33" text-anchor="end" style="fill: var(--muted); font-size: 10px">180 s</text>
+      <text class="svg-text" x="60" y="196" text-anchor="middle" style="fill: var(--muted); font-size: 10px">0</text>
+      <text class="svg-text" x="164.5" y="196" text-anchor="middle" style="fill: var(--muted); font-size: 10px">0,5 M</text>
+      <text class="svg-text" x="269" y="196" text-anchor="middle" style="fill: var(--muted); font-size: 10px">1 M</text>
+      <text class="svg-text" x="373.6" y="196" text-anchor="middle" style="fill: var(--muted); font-size: 10px">1,5 M</text>
+      <text class="svg-text" x="478" y="196" text-anchor="middle" style="fill: var(--muted); font-size: 10px">2 M</text>
+      <text class="svg-text" x="290" y="216" text-anchor="middle" style="fill: var(--muted); font-size: 10px">pasos de entrenamiento</text>
+      <!-- Mínimo teórico: 4,8 s de camino + 67 ataques básicos de 9 de daño a 1 por segundo -->
+      <line x1="60" y1="120.8" x2="520" y2="120.8" style="stroke: var(--good)" stroke-dasharray="5 4"/>
+      <text class="svg-text" x="516" y="134" text-anchor="end" style="fill: var(--good); font-size: 10px">mínimo teórico 71 s</text>
+      <polyline points="60,30 122.7,30 164.5,30 206.4,30 248.2,44.3 290,61.3 331.8,109.1 373.6,108.3 415.5,111.3 457.3,111.6 499.1,110.6 520,111.1" style="fill: none; stroke: var(--blue)" stroke-width="2.5"/>
+      <circle cx="520" cy="111.1" r="3.5" style="fill: var(--blue)"/>
+      <text class="svg-text" x="516" y="103" text-anchor="end" style="fill: var(--blue); font-size: 11px">83 s</text>
+      <text class="svg-text" x="72" y="46" style="fill: var(--ink); font-size: 10px"><tspan x="72">gana por tiempo:</tspan><tspan x="72" dy="12">daña el nexo, pero no</tspan><tspan x="72" dy="12">llega a destruirlo</tspan></text>
+    </svg>
+    </div>
+    <figcaption>Duración media de la partida según el TensorBoard del entrenamiento. Primero aprende a llegar al nexo y dañarlo, y gana por tener más vida de nexo al acabar los 3 minutos; hacia 1,2 millones de pasos aprende a destruirlo y la partida cae a unos 83 segundos.</figcaption>
+  </figure>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Partidas</th><th>Victorias</th><th>Destruye el nexo</th><th>Primer ataque</th><th>Duración</th></tr></thead>
+      <tbody>
+        <tr><td>Primer quinto (386)</td><td class="num">94 %</td><td class="num">5 %</td><td class="num">29,1 s</td><td class="num">133 s</td></tr>
+        <tr><td>Segundo quinto (386)</td><td class="num">100 %</td><td class="num">40 %</td><td class="num">9,4 s</td><td class="num">91 s</td></tr>
+        <tr><td>Últimas 300, empezando a la izquierda</td><td class="num">100 %</td><td class="num">100 %</td><td class="num">7,3 s</td><td class="num">83 s</td></tr>
+        <tr><td>Últimas 300, empezando a la derecha</td><td class="num">100 %</td><td class="num">100 %</td><td class="num">7,4 s</td><td class="num">83 s</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="prose">
+    <p>El modelo B, entrenado igual pero con otra semilla aleatoria, también superó la fase 1, y ya se notan las primeras diferencias: aprendió a destruir el nexo algo más tarde (hacia 1,2 millones de pasos, frente a 1,0 de A) y quedó menos fino (partidas de 94 segundos frente a 83, y 13 saltos atrás por partida frente a 10). Que dos entrenamientos idénticos salvo por el azar acaben distintos es justo lo que el experimento quiere medir, y por eso se repetirá con varias semillas.</p>
+    <p>A juega igual desde los dos lados, que era justo lo que fallaba antes del arreglo de abajo. Los 12 segundos que le faltan para el mínimo teórico se explican por un hábito que todavía no ha perdido: usa el Salto atrás unas 10 veces por partida, aunque aquí no le sirve de nada. Como solo le cuesta un poco de tiempo, la señal para corregirlo es muy débil; contra un rival que dispara, en la fase 2, sí tendrá sentido.</p>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">Caso real de depuración</div>
+  <h2>La IA que solo sabía ir a la izquierda</h2>
+  <div class="prose">
+    <p>En la primera prueba de entrenamiento todos los héroes iban hacia la izquierda, empezaran donde empezaran. Separando los datos por lado, el patrón era total: empezando a la derecha atacaba el nexo en el 100 % de las partidas, y empezando a la izquierda nunca.</p>
+    <p>Que dos entrenamientos con semillas distintas derivaran hacia el mismo lado descartaba un sesgo aleatorio de la red: algo del juego empujaba siempre igual. La causa era un caso límite en el Salto atrás. En la fase 1 no hay rival vivo y el apuntado está bloqueado, así que "saltar lejos del punto de apuntado" no tenía dirección, y el código usaba una de reserva fija: la izquierda del mundo. Como la red al principio pulsa botones al azar, cada salto la empujaba 4 unidades a la izquierda.</p>
+    <p>El arreglo fue doble. Primero, reproducir el fallo con un test en los dos lados del mapa y corregir la dirección de reserva para que dependa del nexo rival. Después, quitar el problema de raíz con la vista rotada y añadir una pista de recompensa para que encuentre el nexo sin depender de la suerte.</p>
+  </div>
+  <figure class="chart">
+    <div class="figure-scroll">
+    <svg viewBox="0 0 560 230" role="img" aria-labelledby="chart-title">
+      <title id="chart-title">Porcentaje de partidas en las que ataca el nexo rival, por lado de salida, antes y después del arreglo</title>
+      <!-- Escala: 0 % en y = 180, 100 % en y = 30 (1,5 px por punto) -->
+      <line x1="60" y1="180" x2="540" y2="180" style="stroke: var(--muted)"/>
+      <line x1="60" y1="105" x2="540" y2="105" style="stroke: var(--line)" stroke-dasharray="3 4"/>
+      <line x1="60" y1="30" x2="540" y2="30" style="stroke: var(--line)" stroke-dasharray="3 4"/>
+      <text class="svg-text" x="52" y="183" text-anchor="end" style="fill: var(--muted); font-size: 10px">0 %</text>
+      <text class="svg-text" x="52" y="108" text-anchor="end" style="fill: var(--muted); font-size: 10px">50 %</text>
+      <text class="svg-text" x="52" y="33" text-anchor="end" style="fill: var(--muted); font-size: 10px">100 %</text>
+
+      <!-- Antes: izquierda 0 %, derecha 100 % -->
+      <rect x="120" y="179" width="56" height="1" style="fill: var(--blue)"/>
+      <text class="svg-text" x="148" y="172" text-anchor="middle" style="fill: var(--ink); font-size: 11px">0 %</text>
+      <rect x="186" y="30" width="56" height="150" style="fill: var(--red)"/>
+      <text class="svg-text" x="214" y="23" text-anchor="middle" style="fill: var(--ink); font-size: 11px">100 %</text>
+      <text class="svg-text" x="181" y="202" text-anchor="middle" style="fill: var(--ink); font-size: 11px">antes</text>
+      <text class="svg-text" x="181" y="218" text-anchor="middle" style="fill: var(--muted); font-size: 10px">189 partidas</text>
+
+      <!-- Después (segunda mitad de 200 000 pasos): izquierda 96,2 %, derecha 90,9 % -->
+      <rect x="350" y="35.7" width="56" height="144.3" style="fill: var(--blue)"/>
+      <text class="svg-text" x="378" y="29" text-anchor="middle" style="fill: var(--ink); font-size: 11px">96 %</text>
+      <rect x="416" y="43.65" width="56" height="136.35" style="fill: var(--red)"/>
+      <text class="svg-text" x="444" y="37" text-anchor="middle" style="fill: var(--ink); font-size: 11px">91 %</text>
+      <text class="svg-text" x="411" y="202" text-anchor="middle" style="fill: var(--ink); font-size: 11px">después del arreglo</text>
+      <text class="svg-text" x="411" y="218" text-anchor="middle" style="fill: var(--muted); font-size: 10px">2.ª mitad de 200 000 pasos</text>
+
+    </svg>
+    </div>
+    <figcaption><span class="blue">■</span> empezando a la izquierda &nbsp; <span class="red">■</span> empezando a la derecha. Porcentaje de partidas en las que la IA llega a atacar el nexo rival. Datos reales del CSV de partidas que escribe el propio juego.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <div class="eyebrow">Ingeniería</div>
+  <h2>Cómo está construido</h2>
+  <div class="two">
+    <div class="panel">
+      <h3>Lógica separada del motor</h3>
+      <p>Las reglas (daño, escudos, cooldowns, final de partida, observaciones, recompensas, el cerebro del bot) son clases normales de C# sin dependencias de Unity. Los componentes de Unity solo conectan esa lógica con la escena. Así casi todo se prueba en milisegundos, sin arrancar el juego.</p>
+    </div>
+    <div class="panel">
+      <h3>Ningún número de diseño en el código</h3>
+      <p>Vida, daño, alcances, cooldowns y recompensas viven en ScriptableObjects con los valores del documento de diseño. Los tests comprueban esos valores y las reglas de equilibrio, como que los tres héroes hagan entre 18 y 20 de daño por segundo.</p>
+    </div>
+    <div class="panel">
+      <h3>Escenas generadas por código</h3>
+      <p>Las arenas, los héroes y las escenas de entrenamiento con 16 arenas no se montan a mano: un script de editor las genera desde los datos, y se regeneran iguales tras cualquier cambio.</p>
+    </div>
+    <div class="panel">
+      <h3>Probado y reproducible</h3>
+      <p>225 tests (EditMode y PlayMode con físicas reales), compilación y tests desde la terminal, aleatoriedad con semilla para repetir partidas y un registro por tarea en git. Cada partida deja una fila en un CSV con más de 60 columnas para el análisis.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">Tecnologías</div>
+  <h2>Pila técnica</h2>
+  <dl class="stack">
+    <div><dt>Unity 6.4</dt><dd>Motor del juego, física 2D, escenas generadas por script</dd></div>
+    <div><dt>C#</dt><dd>Juego, agentes, bot, métricas y herramientas de editor</dd></div>
+    <div><dt>Unity ML-Agents 4.0</dt><dd>Puente entre el juego y el entrenamiento, enmascarado de acciones, self-play</dd></div>
+    <div><dt>Python 3.10 · mlagents</dt><dd>Entrenamiento con PPO, configuración en YAML</dd></div>
+    <div><dt>PyTorch</dt><dd>Las redes neuronales de A y B</dd></div>
+    <div><dt>ONNX · Inference Engine</dt><dd>Los modelos entrenados se ejecutan dentro de Unity, sin Python</dd></div>
+    <div><dt>TensorBoard</dt><dd>Seguimiento del entrenamiento con métricas propias</dd></div>
+    <div><dt>Unity Test Framework</dt><dd>Tests unitarios y de integración con físicas</dd></div>
+    <div><dt>pandas · matplotlib</dt><dd>Análisis de los CSV de partidas (en preparación)</dd></div>
+    <div><dt>PowerShell · git</dt><dd>Compilación y tests por línea de comandos, historial por tarea</dd></div>
+  </dl>
+</section>
+
+<section>
+  <div class="eyebrow">Estado</div>
+  <h2>Dónde está ahora</h2>
+  <div class="progress">
+    <div class="bar" aria-hidden="true"><i></i></div>
+    <p class="muted mono">20 de 40 tareas hechas · en el hito 2 (agente, bot y métricas)</p>
+  </div>
+  <div class="prose">
+    <p>El juego base está terminado y probado a mano: tres héroes con sus estadísticas, el Arquero con sus tres habilidades, arena, nexos, reapariciones y partidas completas. La IA ya tiene observaciones, acciones, recompensas, el bot de reglas fijas, las métricas y las escenas de las fases 1 y 2, y los modelos A y B han superado la fase 1 con el 100 % de victorias.</p>
+    <p>Lo siguiente: la fase 2 contra el bot con los dos (al empezar es una carrera de nexos muy igualada que el bot gana por poco), el self-play con partidas cruzadas, el Guerrero y el Mago, el experimento con varias semillas y una escena de demostración para enfrentar a las dos IAs entre sí o contra una persona.</p>
+  </div>
+</section>
+
+<footer>
+  LoIA · proyecto personal de Roberto Barreche sobre aprendizaje por refuerzo en Unity con ML-Agents · <a href="https://github.com/barreche02">github.com/barreche02</a>
+</footer>
+
+</main>
+</body>
+</html>
